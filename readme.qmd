@@ -18,9 +18,11 @@ import pandas as pd
 
 ##Methods
 
+Here I am going to describe the methods I used to collect and analyze the data for my final project. This section will include details about the study design, data collection procedures, and statistical analyses performed.
 
 
 ##Results
+
 
 
 ##Discussion
