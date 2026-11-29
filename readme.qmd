@@ -11,18 +11,42 @@ Here I will introduce the topic of my final project, providing background inform
 
 ```{python}
 import pandas as pd
+cbb = pd.read_csv("../cbb.csv")
+cbb
 
-
-
+cbb.columns
 ```
+
+```{python}
+cbb['POSTSEASON'] = cbb['POSTSEASON'].fillna("Missed")
+cbb['SEED'] = cbb['SEED'].fillna("Missed")
+
+cbb['CONF'] = cbb['CONF'].replace({"ind": "Ind", "Ind": "Ind"})
+
+cbb = cbb[cbb["W"] <= cbb["G"]]
+```
+
 
 ##Methods
 
 Here I am going to describe the methods I used to collect and analyze the data for my final project. This section will include details about the study design, data collection procedures, and statistical analyses performed.
 
+To start, I found my dataset on Kaggle, which contains information about college basketball teams and their performance in the NCAA tournament. I downloaded the dataset and imported it into my Python environment using the pandas library. It has 4,249 rows and 24 columns, which includes team data from the 2013 through 2025 Division I seasons, excluding the 2020 Covid-19 season (no postseason data available).
+
+The data did not need much cleaning, but I did change NAs that were not truly missing values to 0s, such as the number of wins and losses for teams that did not make the tournament. I also changed some labels to confirm that they were consistent, like the independent "conference" variable.
+
+I dropped Southern Utah 2021 and McNeese State 2024 from the dataset because their games won was greater than their number of games played. 
+
+
+
+
+
+
 
 ##Results
 
-
+Here I will present the results of my analysis, including any relevant tables, figures, and statistical tests. I will also provide a summary of the key findings and their implications for the research question.
 
 ##Discussion
+
+here I will discuss the results of my analysis in the context of the research question and the existing literature. I will also address any limitations of the study and suggest directions for future research.
