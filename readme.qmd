@@ -6,6 +6,9 @@ format: gfm
 ## Introduction
 Here I will introduce the topic of my final project, providing background information and context for the research question I am addressing. I will also outline the objectives and significance of the study.    
 
+How has the concept of Power 4/5 Conference status altered the general public's perception of talent and success compared to a program's actual performance? Basketball edition!
+
+
 
 ##Data
 
@@ -26,7 +29,6 @@ cbb['CONF'] = cbb['CONF'].replace({"ind": "Ind", "Ind": "Ind"})
 cbb = cbb[cbb["W"] <= cbb["G"]]
 ```
 
-
 ##Methods
 
 Here I am going to describe the methods I used to collect and analyze the data for my final project. This section will include details about the study design, data collection procedures, and statistical analyses performed.
@@ -37,15 +39,111 @@ The data did not need much cleaning, but I did change NAs that were not truly mi
 
 I dropped Southern Utah 2021 and McNeese State 2024 from the dataset because their games won was greater than their number of games played. 
 
+```{python}
+power = ['ACC', 'B10', 'B12', 'SEC']
+cbb['POWERCONF'] = cbb['CONF'].isin(power) | ((cbb['CONF'] == 'P12') & (cbb['YEAR'] < 2024))
+cbb['POWERCONF'] = cbb['POWERCONF'].map({True: "Yes", False: "No"})
 
+```
 
-
+Being that I am interested in the relationship between a team's Power 4/5 Conference status and performance, I will make an additional column that will indicate whether a team is in a Power 4/5 Conference or not. It will also take into account for the conference realignment that took place starting in 2025, erasing the Power 5 status of the Pac-12.
 
 
 
 ##Results
 
 Here I will present the results of my analysis, including any relevant tables, figures, and statistical tests. I will also provide a summary of the key findings and their implications for the research question.
+
+## Do Power Conference teams actually perform better, and by how much? Who?
+
+Here I will look at the ADJOE (adjusted offensive efficiency), ADJDE (adjusted defensive efficiency), BARTHAG (power rating), W (wins), EFG_O (effective field goal percentage shot), 3P_O (3 point percentage shot), 2P_O (2 point percentage shot), and ORB (offensive rebound rate) to compare the averages of these values for power conference teams to non-power conference teams.
+
+
+```{python}
+from scipy import stats
+
+cols = ['ADJOE', 'ADJDE', 'BARTHAG', 'W', 'EFG_O', '3P_O', '2P_O', 'ORB']
+
+rows = []
+for col in cols:
+    yes = cbb[cbb['POWERCONF'] == 'Yes'][col]
+    no = cbb[cbb['POWERCONF'] == 'No'][col]
+    p = stats.ttest_ind(yes, no, equal_var=False).pvalue
+    rows.append({
+        "Statistic": col,
+        "Power Conf Mean": yes.mean(),
+        "Non-Power Conf Mean": no.mean(),
+        "Difference": yes.mean() - no.mean(),
+        "P-Value": "<0.001" if p < 0.001 else round(p, 3),
+        "Statistical Significance": "Yes" if p < 0.05 else "No"
+    })
+
+summary = pd.DataFrame(rows).set_index("Statistic").round(2)
+summary
+```
+
+- Adjusted offensive efficiency (ADJOE): Power conference teams have a 9.16 point higher ADJOE on average than non-power conference teams.
+- Adjusted defensive efficiency (ADJDE): Power conference teams have an 8.17 point lower ADJDE on average than non-power conference teams, meaning they are better defensively.
+- Power rating (BARTHAG): Power conference teams are about 37 percentage points more likely to beat an average D1 team than non-power conference teams.
+- Wins (W): Power conference teams average approximately 4 more wins than non-power conference teams.
+- Effective field goal percentage shot (EFG_O): Power conference teams have a 1.02 percentage point higher effective field goal percentage on average than non-power conference teams.
+- 3 point percentage shot (3P_O): Power conference teams have a 0.52 percentage point higher 3 point percentage on average than non-power conference teams.
+- 2 point percentage shot (2P_O): Power conference teams have a 1.16 percentage point higher 2 point percentage on average than non-power conference teams.
+- Offensive rebound rate (ORB): Power conference teams have a 2.18 percentage point higher offensive rebound rate on average than non-power conference teams.
+
+All of these differences are statistically significant. The largest gaps are in offensive and defensive efficiencies (ADJOE and ADJDE) and overall rating (BARTHAG).
+
+To see who performs best, I rank team-seasons by ADJOE (points scored per 100 possessions, adjusted for schedule strength). I'll look at the top 10 offenses overall and then the top 10 among non-power conference teams.
+
+```{python}
+best = cbb.sort_values("ADJOE", ascending=False)
+best[['TEAM', 'YEAR', 'CONF', 'W', 'G', 'ADJOE','POSTSEASON', 'POWERCONF']].head(10)
+```
+
+We see that the team with the highest offensive efficiency in this dataset is 2025 Duke, with an ADJOE of 130.6 as well as 35 wins, finishing their season with a loss in the Final 4. They are a power conference team. 
+
+There are 2 non-power conference teams in this top 10, but these teams' conference's status is typically up to the interpretation of the public. Villanova and UConn are traditionally considered "blue blood" programs, but since they are in the Big East, they are not considered a Power 4 Conference team. 
+
+The Big East's status as a power conference is debated, and many fans do not consider it one, though it is a basketball-centric conference whose teams have historically been successful in the NCAA tournament.
+
+Top 10 non-power conference teams ADJOE:
+```{python}
+nonpower = cbb[cbb['POWERCONF'] == 'No']
+
+nonpowerbest = nonpower.sort_values("ADJOE", ascending=False)
+nonpowerbest[['TEAM', 'YEAR', 'CONF', 'W', 'G', 'ADJOE','POSTSEASON', 'POWERCONF']].head(10)
+```
+
+6 out of the 10 most efficient non-power conference offenses belong to the Big East conference: Villanova (4), UConn (1), and Creighton (1). The other 4 are all Gonzaga, a member of the West Coast Conference. Gonzaga is not generally considered a blue blood, but they have a historically strong basketball program. 
+
+2018 Villanova has the most efficient offense among non-power conference teams in this dataset, with an ADJOE of 128.4 and 36 wins. They won the National Championship that year. 
+
+There is a 2.2 point difference between the most efficient non-power conference offense and the most efficient power conference offense.
+
+Overall, it is clear that power conference teams perform better than non-power conference teams. They are approximately 9 points better offensively, 8 points better defensively, and they average around 4 more wins per season. Their average power rating is 0.79, and 0.43 for non-power, which typically makes a power conference team the hard favorite against the average Division I school. The differences in shooting percentages are much smaller, only about 0.5 to 1.2 points. 
+
+However, power conference membership is not a guarantee of being good. UConn, Villanova, and Gonzaga, who play in the Big East and West Coast Conference, produced some of the most efficient offenses in this dataset.
+
+2025 Duke and 2018 Villanova were notably successful in their respective postseasons, but I do find it interesting that the lower ADJOE is the team with the National Championship. Could it be a sign of the times (2018 vs. 2025) of the game advancing towards being reliant on higher scoring, or were the 2018 Wildcats making up for the "lower" offensive efficiency in other ways?
+
+
+
+
+
+
+
+## 2 what statistics best predict a deep tournament run? how does power conf status affect this? 
+```{python}
+
+```
+
+
+
+3 are power conf teams playing a different style of basketball than non-power conf teams? shooting more threes, more fast break points, more turnovers, etc.?
+```{python}
+
+```
+
 
 ##Discussion
 
