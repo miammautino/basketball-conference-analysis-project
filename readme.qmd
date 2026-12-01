@@ -6,11 +6,17 @@ format: gfm
 ## Introduction
 Here I will introduce the topic of my final project, providing background information and context for the research question I am addressing. I will also outline the objectives and significance of the study.    
 
-How has the concept of Power 4/5 Conference status altered the general public's perception of talent and success compared to a program's actual performance? Basketball edition!
+How has the concept of Power Conference status altered the general public's perception of talent and success compared to a program's actual performance? Basketball edition!
 
 
+## Data
 
-##Data
+I found my dataset on Kaggle, which contains basketball statistics about college basketball teams and their season performance in the NCAA tournament. I downloaded the dataset and imported it into my Python environment using the pandas library. It has 4,249 rows and 24 columns, which includes team data from the 2013 through 2025 Division I seasons, excluding the 2020 Covid-19 season (no postseason data available). 
+
+There is data for the new 2026 season, but I will only be using data for complete seasons. 
+
+The 2021 season was a delayed start season due to Covid-19. But I will include it because it still had a postseason, and the rules set in place to ensure a team's eligibility for the tournament.
+
 
 ```{python}
 import pandas as pd
@@ -29,11 +35,18 @@ cbb['CONF'] = cbb['CONF'].replace({"ind": "Ind", "Ind": "Ind"})
 cbb = cbb[cbb["W"] <= cbb["G"]]
 ```
 
-##Methods
+```{python}
+cbb["POSTSEASON"] = cbb["POSTSEASON"].fillna("Missed")
+
+cbb["SEED"] = pd.to_numeric(cbb["SEED"], errors="coerce")
+
+```
+
+
+## Methods
 
 Here I am going to describe the methods I used to collect and analyze the data for my final project. This section will include details about the study design, data collection procedures, and statistical analyses performed.
 
-To start, I found my dataset on Kaggle, which contains information about college basketball teams and their performance in the NCAA tournament. I downloaded the dataset and imported it into my Python environment using the pandas library. It has 4,249 rows and 24 columns, which includes team data from the 2013 through 2025 Division I seasons, excluding the 2020 Covid-19 season (no postseason data available).
 
 The data did not need much cleaning, but I did change NAs that were not truly missing values to 0s, such as the number of wins and losses for teams that did not make the tournament. I also changed some labels to confirm that they were consistent, like the independent "conference" variable.
 
@@ -41,23 +54,28 @@ I dropped Southern Utah 2021 and McNeese State 2024 from the dataset because the
 
 ```{python}
 power = ['ACC', 'B10', 'B12', 'SEC']
-cbb['POWERCONF'] = cbb['CONF'].isin(power) | ((cbb['CONF'] == 'P12') & (cbb['YEAR'] < 2024))
+cbb['POWERCONF'] = cbb['CONF'].isin(power) | ((cbb['CONF'] == 'P12') & (cbb['YEAR'] <= 2024))
 cbb['POWERCONF'] = cbb['POWERCONF'].map({True: "Yes", False: "No"})
 
 ```
 
-Being that I am interested in the relationship between a team's Power 4/5 Conference status and performance, I will make an additional column that will indicate whether a team is in a Power 4/5 Conference or not. It will also take into account for the conference realignment that took place starting in 2025, erasing the Power 5 status of the Pac-12.
+```{python}
+print(cbb.shape)                         
+print(cbb["SEED"].dtype)                 
+print(cbb["SEED"].isna().sum())          
+print(cbb["POSTSEASON"].value_counts().head())
+print(cbb["POWERCONF"].value_counts())
+```
 
+Being that I am interested in the relationship between a team's Power Conference status and performance, I will make an additional column that will indicate whether a team is in a Power Conference or not. It will also take into account for the conference realignment that took place starting in 2025, erasing the Power 5 status of the Pac-12.
 
-
-##Results
+## Results
 
 Here I will present the results of my analysis, including any relevant tables, figures, and statistical tests. I will also provide a summary of the key findings and their implications for the research question.
 
 ## Do Power Conference teams actually perform better, and by how much? Who?
 
 Here I will look at the ADJOE (adjusted offensive efficiency), ADJDE (adjusted defensive efficiency), BARTHAG (power rating), W (wins), EFG_O (effective field goal percentage shot), 3P_O (3 point percentage shot), 2P_O (2 point percentage shot), and ORB (offensive rebound rate) to compare the averages of these values for power conference teams to non-power conference teams.
-
 
 ```{python}
 from scipy import stats
@@ -127,24 +145,91 @@ However, power conference membership is not a guarantee of being good. UConn, Vi
 2025 Duke and 2018 Villanova were notably successful in their respective postseasons, but I do find it interesting that the lower ADJOE is the team with the National Championship. Could it be a sign of the times (2018 vs. 2025) of the game advancing towards being reliant on higher scoring, or were the 2018 Wildcats making up for the "lower" offensive efficiency in other ways?
 
 
+## What statistics best predict a deep tournament run, and does power conference status add anything beyond them?
+To measure a deep run in the NCAA tournament, I converted tournament teams' postseason results into the number of rounds won. 
+
+Each team's score is the number of games it won in the main bracket. Starting from 0 (lost its first game) to 6 (national champion). 1 starts at a win in the Round of 32. 
+
+I'll find the correlation between each team statistic and their rounds won. 
+From part 1, I found that power conference teams are better on the same statistics than non-power, so now I will find whether power conference status matters by itself.
+I will first compare power and non-power teams in the same seed groups, then test whether power conference status still matters once offensive and defensive efficiency are accounted for in a model.
+
+```{python}
+tournament_round = {'R68': 0, 'R64': 0, 'R32': 1, 'S16': 2, 'E8': 3, 'F4': 4, '2ND': 5, 'Champions': 6}
+
+tournament = cbb[cbb['SEED'].notna()].copy()
+tournament['roundswon'] = tournament['POSTSEASON'].map(tournament_round)
+tournament['roundswon'].value_counts().sort_index()
+```
+
+Here we see the number of teams that have participated in NCAA tournaments, and their outcomes by round. 
+There are 815 total, and 431 lose their first game. After the Round of 32, the count is cut in half. (12 champions in the '6' category, representing the 12 seasons I kept)  
+
+```{python}
+stats = ['ADJOE', 'ADJDE', 'BARTHAG', 'WAB', 'EFG_O', 'EFG_D', 'TOR', 'TORD', 'ORB', 'DRB', 'FTR', 'FTRD', '2P_O', '2P_D', '3P_O', '3P_D', 'ADJ_T']
+
+tournament[stats + ['roundswon']].corr()['roundswon'].drop('roundswon').sort_values(ascending=False).round(2)
+```
+
+Some notable values from this output are wins above the bubble (0.55), offensive efficiency (0.51), and power rating (0.46) have the strongest positive relationships to rounds won. Defensive efficiency (-0.42) has the strongest negative relationship to rounds won. This being a negative value is good, because it indicates fewer points being allowed by the defense. 
+
+Something interesting is that the turnover rate committed (TORD), or the steal rate, has the smallest relationship to rounds won (0.02). Forcing turnovers does not seem to translate into advancing as much as I would have anticipated.  
+
+```{python}
+tournament.groupby('POWERCONF')['roundswon'].agg(['count', 'mean']).round(2)
+```
+
+Of the 815 teams, 364 are power conference members (44.7%). 
+For the NCAA basketball tournament, all 31, before 2025 32, conference tournament champions receive an automatic bid. Being that there are only 4, then 5, power conferences, it would make sense that there are more non-power teams.
+Power conference teams average 1.41 rounds won compared to the non-power teams' 0.54 rounds won. 
+
+```{python}
+tournament['seed'] = pd.cut(tournament['SEED'], [0, 4, 8, 12, 16], 
+labels=['1-4', '5-8', '9-12', '13-16'])
+
+tournament.groupby(['seed', 'POWERCONF'], observed = True)['roundswon'].agg(['count', 'mean']).round(2)
+```
+
+After grouping teams by seed, the gap that we saw previously of average rounds won between power and non-power has dwindled. 
+
+- For the 1-4 seeds, we see that non-power seeds have advanced further, edging out the power conference teams (2.41 rounds to 2.17). Though, there are more than 3 times the amount of power conference teams than non-power in that seed group. 
+- Among the 5-8 seeds, there are significantly more power conference teams than non-power (116 to 76). For this seed group the power teams do average more rounds won, though it is close (0.96 rounds to 0.83) 
+- The 9-12 seeds have the closest number of power (97) and non-power conference teams (117), but power conference teams still win about 0.32 more rounds on average. (0.76 rounds to 0.44)
+- For the 13-16 seeds, it is solely made up of non-power conference teams. This group of 217 averaged only 0.13 rounds won. This group does have to play the top 1-4 seeds as their first round.
+
+Since teams with the same seed were judged by a selection committee to be similar in strength, the shrinking gap suggests that power conference teams go further mostly because they tend to be stronger, therefore earning better seeds
+
+To test both questions together, I will predict rounds won from ADJOE, ADJDE, and power conference in one model.  
+
+```{python}
+import statsmodels.formula.api as smf
+
+tournament['power'] = (tournament['POWERCONF'] == 'Yes').astype(int)
+
+alone = smf.ols('roundswon ~ power', data = tournament).fit()
+combined = smf.ols('roundswon ~ ADJOE + ADJDE + power', data = tournament).fit()
+
+print(alone.summary().tables[1])
+print(combined.summary().tables[1])
+```
+
+Based on the model's output, conference on its own is associated with about 0.87 more rounds won. But once ADJOE and ADJDE are added to the model, conference drops to 0.01 rounds, with a p-value of 0.917. 
+
+Each additional point of offensive efficiency is associated with about 0.09 more rounds won, and each point lower of defensive efficiency is 0.07 more rounds won. Both of these are statistically significant (p < 0.001).
+
+This means power conference teams advance further because they are more efficient on offense and defense, not because of their conference.
+
+The results show an association, but not a proof of cause. Rounds won is a rough numeric scale, so the model is an estimate.
 
 
 
+## Are power conf teams playing a different style of basketball than non-power conf teams? Speed, 
 
-
-## 2 what statistics best predict a deep tournament run? how does power conf status affect this? 
 ```{python}
 
 ```
 
 
-
-3 are power conf teams playing a different style of basketball than non-power conf teams? shooting more threes, more fast break points, more turnovers, etc.?
-```{python}
-
-```
-
-
-##Discussion
+## Discussion
 
 here I will discuss the results of my analysis in the context of the research question and the existing literature. I will also address any limitations of the study and suggest directions for future research.
