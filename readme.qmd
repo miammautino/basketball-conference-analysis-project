@@ -1,13 +1,17 @@
 ---
-title: "Final Project"
+title: "NCAA Basketball Power Conference Performance Analysis"
 format: gfm
 ---
 
 ## Introduction
-Here I will introduce the topic of my final project, providing background information and context for the research question I am addressing. I will also outline the objectives and significance of the study.    
 
-How has the concept of Power Conference status altered the general public's perception of talent and success compared to a program's actual performance? Basketball edition!
+In the new age of college basketball, conferences are dissected down to the molecular level. The Power 4 conferences (ACC, Big Ten, Big 12, and SEC) are considered the best of the best, but is that label deserved?
 
+This analysis asks whether this Power Conference label is a worthy patch of distinction. Using team statistics and NCAA tournament results from 2013 to 2025 seasons, I answered the following questions:
+
+1. Do Power Conference teams actually perform better, and by how much? Who?
+2. What statistics best predict a deep tournament run, and does power conference status add anything beyond them?
+3. How does the SEC compare to the other power conferences?
 
 ## Data
 
@@ -17,14 +21,32 @@ There is data for the new 2026 season, but I will only be using data for complet
 
 The 2021 season was a delayed start season due to Covid-19. But I will include it because it still had a postseason, and the rules set in place to ensure a team's eligibility for the tournament.
 
-
 ```{python}
 import pandas as pd
-cbb = pd.read_csv("../cbb.csv")
+import matplotlib.pyplot as plt
+import statsmodels.api as sm
+import seaborn as sns
+```
+
+```{python}
+cbb = pd.read_csv("C:/Users/miamm/Downloads/cbb.csv")
 cbb
 
 cbb.columns
 ```
+
+## Methods
+
+Each row in the dataset represents one team in one season. The raw file has 4,249 rows covering the 2013 to 2025 seasons, excluding the 2020 season. I kept the 2021 season, though it was a delayed start season due to Covid-19, because it still had a postseason.
+
+Blank postseason values (N/A or NA) were filled with 'Missed'.
+Team seasons that fit the 'Missed' category's seed variable were left blank, since they did not participate in the tournament.  
+I also changed some labels to confirm that they were consistent, like the independent "conference" variable.
+I dropped 2021 Southern Utah and 2024 McNeese State from the dataset because their games won was greater than their number of games played. 
+
+Being that I am interested in the relationship between a team's Power Conference status and performance, I created a column that will indicate whether a team is in a Power Conference or not. It will also take into account for the conference realignment that took place starting in 2025, erasing the Power 5 status of the Pac-12.
+
+To compare groups, I ran a regression of each statistic (power conference or not, and SEC or not). The coefficient is the difference in group averages, and its p-value tests whether that difference is zero, which is equivalent to a two-sample t-test. I treated p < 0.05 as statistically significant. For tournament results, I calculated correlations between team statistics and rounds won, compared average rounds won within seed groups, and fit a regression of rounds won on offensive and defensive efficiency and power conference status. 
 
 ```{python}
 cbb['POSTSEASON'] = cbb['POSTSEASON'].fillna("Missed")
@@ -39,18 +61,7 @@ cbb = cbb[cbb["W"] <= cbb["G"]]
 cbb["POSTSEASON"] = cbb["POSTSEASON"].fillna("Missed")
 
 cbb["SEED"] = pd.to_numeric(cbb["SEED"], errors="coerce")
-
 ```
-
-
-## Methods
-
-Here I am going to describe the methods I used to collect and analyze the data for my final project. This section will include details about the study design, data collection procedures, and statistical analyses performed.
-
-
-The data did not need much cleaning, but I did change NAs that were not truly missing values to 0s, such as the number of wins and losses for teams that did not make the tournament. I also changed some labels to confirm that they were consistent, like the independent "conference" variable.
-
-I dropped Southern Utah 2021 and McNeese State 2024 from the dataset because their games won was greater than their number of games played. 
 
 ```{python}
 power = ['ACC', 'B10', 'B12', 'SEC']
@@ -67,31 +78,28 @@ print(cbb["POSTSEASON"].value_counts().head())
 print(cbb["POWERCONF"].value_counts())
 ```
 
-Being that I am interested in the relationship between a team's Power Conference status and performance, I will make an additional column that will indicate whether a team is in a Power Conference or not. It will also take into account for the conference realignment that took place starting in 2025, erasing the Power 5 status of the Pac-12.
-
 ## Results
 
 Here I will present the results of my analysis, including any relevant tables, figures, and statistical tests. I will also provide a summary of the key findings and their implications for the research question.
 
-## Do Power Conference teams actually perform better, and by how much? Who?
+### Do Power Conference teams actually perform better, and by how much? Who?
 
 Here I will look at the ADJOE (adjusted offensive efficiency), ADJDE (adjusted defensive efficiency), BARTHAG (power rating), W (wins), EFG_O (effective field goal percentage shot), 3P_O (3 point percentage shot), 2P_O (2 point percentage shot), and ORB (offensive rebound rate) to compare the averages of these values for power conference teams to non-power conference teams.
 
 ```{python}
-from scipy import stats
+cbb['power'] = (cbb['POWERCONF'] == 'Yes').astype(int)
 
 cols = ['ADJOE', 'ADJDE', 'BARTHAG', 'W', 'EFG_O', '3P_O', '2P_O', 'ORB']
 
 rows = []
 for col in cols:
-    yes = cbb[cbb['POWERCONF'] == 'Yes'][col]
-    no = cbb[cbb['POWERCONF'] == 'No'][col]
-    p = stats.ttest_ind(yes, no, equal_var=False).pvalue
+    model = sm.OLS(cbb[col], sm.add_constant(cbb['power'])).fit()
+    p = model.pvalues['power']
     rows.append({
         "Statistic": col,
-        "Power Conf Mean": yes.mean(),
-        "Non-Power Conf Mean": no.mean(),
-        "Difference": yes.mean() - no.mean(),
+        "Power Conf Mean": cbb[cbb['power'] == 1][col].mean(),
+        "Non-Power Conf Mean": cbb[cbb['power'] == 0][col].mean(),
+        "Difference": model.params['power'],
         "P-Value": "<0.001" if p < 0.001 else round(p, 3),
         "Statistical Significance": "Yes" if p < 0.05 else "No"
     })
@@ -100,14 +108,23 @@ summary = pd.DataFrame(rows).set_index("Statistic").round(2)
 summary
 ```
 
-- Adjusted offensive efficiency (ADJOE): Power conference teams have a 9.16 point higher ADJOE on average than non-power conference teams.
-- Adjusted defensive efficiency (ADJDE): Power conference teams have an 8.17 point lower ADJDE on average than non-power conference teams, meaning they are better defensively.
+```{python}
+percentage = summary['Difference'] / summary['Non-Power Conf Mean'] * 100
+
+sns.barplot(x=percentage, y=percentage.index)
+plt.xlabel('Percentage Difference (Power vs. Non-Power Conference)')
+plt.title('How much better do Power Conference teams perform on average?')
+plt.show()
+```
+
+- Adjusted offensive efficiency (ADJOE): Power conference teams have a 9.20 point higher ADJOE on average than non-power conference teams.
+- Adjusted defensive efficiency (ADJDE): Power conference teams have an 8.15 point lower ADJDE on average than non-power conference teams, meaning they are better defensively.
 - Power rating (BARTHAG): Power conference teams are about 37 percentage points more likely to beat an average D1 team than non-power conference teams.
 - Wins (W): Power conference teams average approximately 4 more wins than non-power conference teams.
-- Effective field goal percentage shot (EFG_O): Power conference teams have a 1.02 percentage point higher effective field goal percentage on average than non-power conference teams.
-- 3 point percentage shot (3P_O): Power conference teams have a 0.52 percentage point higher 3 point percentage on average than non-power conference teams.
-- 2 point percentage shot (2P_O): Power conference teams have a 1.16 percentage point higher 2 point percentage on average than non-power conference teams.
-- Offensive rebound rate (ORB): Power conference teams have a 2.18 percentage point higher offensive rebound rate on average than non-power conference teams.
+- Effective field goal percentage shot (EFG_O): Power conference teams have a 1.03 percentage point higher effective field goal percentage on average than non-power conference teams.
+- 3 point percentage shot (3P_O): Power conference teams have a 0.53 percentage point higher 3 point percentage on average than non-power conference teams.
+- 2 point percentage shot (2P_O): Power conference teams have a 1.18 percentage point higher 2 point percentage on average than non-power conference teams.
+- Offensive rebound rate (ORB): Power conference teams have a 2.14 percentage point higher offensive rebound rate on average than non-power conference teams.
 
 All of these differences are statistically significant. The largest gaps are in offensive and defensive efficiencies (ADJOE and ADJDE) and overall rating (BARTHAG).
 
@@ -124,7 +141,7 @@ There are 2 non-power conference teams in this top 10, but these teams' conferen
 
 The Big East's status as a power conference is debated, and many fans do not consider it one, though it is a basketball-centric conference whose teams have historically been successful in the NCAA tournament.
 
-Top 10 non-power conference teams ADJOE:
+Top 10 non-power conference teams ADJOE: 
 ```{python}
 nonpower = cbb[cbb['POWERCONF'] == 'No']
 
@@ -132,11 +149,17 @@ nonpowerbest = nonpower.sort_values("ADJOE", ascending=False)
 nonpowerbest[['TEAM', 'YEAR', 'CONF', 'W', 'G', 'ADJOE','POSTSEASON', 'POWERCONF']].head(10)
 ```
 
+
+Extra context: Average ADJOE for entire dataset: 103.6
+```{python}
+cbb['ADJOE'].mean().round(1)
+```
+
 6 out of the 10 most efficient non-power conference offenses belong to the Big East conference: Villanova (4), UConn (1), and Creighton (1). The other 4 are all Gonzaga, a member of the West Coast Conference. Gonzaga is not generally considered a blue blood, but they have a historically strong basketball program. 
 
 2018 Villanova has the most efficient offense among non-power conference teams in this dataset, with an ADJOE of 128.4 and 36 wins. They won the National Championship that year. 
 
-There is a 2.2 point difference between the most efficient non-power conference offense and the most efficient power conference offense.
+There is a 2.2 point difference between the most efficient non-power conference offense (2018 Villanova) and the most efficient power conference offense (2025 Duke). Compared with the dataset average ADJOE of 103.6, Duke is 27.0 points higher and Villanova is 24.8 points higher. That means each of these offenses would score about 25 to 27 more points per 100 possessions than the average Division I team.
 
 Overall, it is clear that power conference teams perform better than non-power conference teams. They are approximately 9 points better offensively, 8 points better defensively, and they average around 4 more wins per season. Their average power rating is 0.79, and 0.43 for non-power, which typically makes a power conference team the hard favorite against the average Division I school. The differences in shooting percentages are much smaller, only about 0.5 to 1.2 points. 
 
@@ -145,10 +168,10 @@ However, power conference membership is not a guarantee of being good. UConn, Vi
 2025 Duke and 2018 Villanova were notably successful in their respective postseasons, but I do find it interesting that the lower ADJOE is the team with the National Championship. Could it be a sign of the times (2018 vs. 2025) of the game advancing towards being reliant on higher scoring, or were the 2018 Wildcats making up for the "lower" offensive efficiency in other ways?
 
 
-## What statistics best predict a deep tournament run, and does power conference status add anything beyond them?
+### What statistics best predict a deep tournament run, and does power conference status add anything beyond them?
 To measure a deep run in the NCAA tournament, I converted tournament teams' postseason results into the number of rounds won. 
 
-Each team's score is the number of games it won in the main bracket. Starting from 0 (lost its first game) to 6 (national champion). 1 starts at a win in the Round of 32. 
+Each team's score is the number of games it won in the main bracket, from 0 (lost its first game) to 6 (national champion). A team that wins its Round of 64 game and loses in the Round of 32 scores 1.
 
 I'll find the correlation between each team statistic and their rounds won. 
 From part 1, I found that power conference teams are better on the same statistics than non-power, so now I will find whether power conference status matters by itself.
@@ -173,7 +196,7 @@ tournament[stats + ['roundswon']].corr()['roundswon'].drop('roundswon').sort_val
 
 Some notable values from this output are wins above the bubble (0.55), offensive efficiency (0.51), and power rating (0.46) have the strongest positive relationships to rounds won. Defensive efficiency (-0.42) has the strongest negative relationship to rounds won. This being a negative value is good, because it indicates fewer points being allowed by the defense. 
 
-Something interesting is that the turnover rate committed (TORD), or the steal rate, has the smallest relationship to rounds won (0.02). Forcing turnovers does not seem to translate into advancing as much as I would have anticipated.  
+Something interesting is that the defensive turnover rate (TORD), or how often a defense forces turnovers, has the smallest relationship to rounds won (0.02). Forcing turnovers does not seem to translate into advancing as much as I would have anticipated.  
 
 ```{python}
 tournament.groupby('POWERCONF')['roundswon'].agg(['count', 'mean']).round(2)
@@ -188,6 +211,14 @@ tournament['seed'] = pd.cut(tournament['SEED'], [0, 4, 8, 12, 16],
 labels=['1-4', '5-8', '9-12', '13-16'])
 
 tournament.groupby(['seed', 'POWERCONF'], observed = True)['roundswon'].agg(['count', 'mean']).round(2)
+```
+
+```{python}
+sns.barplot(data = tournament, x = 'seed', y = 'roundswon', hue = 'POWERCONF', hue_order= ['Yes', 'No'])
+plt.xlabel('Tournament Seed Group')
+plt.ylabel('Average Rounds Won')
+plt.title('Performance by Seed and Power Conference Status')
+plt.show()
 ```
 
 After grouping teams by seed, the gap that we saw previously of average rounds won between power and non-power has dwindled. 
@@ -213,6 +244,15 @@ print(alone.summary().tables[1])
 print(combined.summary().tables[1])
 ```
 
+```{python}
+correlation = tournament[stats + ['roundswon']].corr()['roundswon'].drop('roundswon').sort_values(ascending=False).round(2)
+
+sns.barplot(x=correlation, y=correlation.index)
+plt.xlabel('Correlation with Rounds Won')
+plt.title('Which statistics best predict a deep tournament run?')
+plt.show()
+```
+
 Based on the model's output, conference on its own is associated with about 0.87 more rounds won. But once ADJOE and ADJDE are added to the model, conference drops to 0.01 rounds, with a p-value of 0.917. 
 
 Each additional point of offensive efficiency is associated with about 0.09 more rounds won, and each point lower of defensive efficiency is 0.07 more rounds won. Both of these are statistically significant (p < 0.001).
@@ -222,14 +262,65 @@ This means power conference teams advance further because they are more efficien
 The results show an association, but not a proof of cause. Rounds won is a rough numeric scale, so the model is an estimate.
 
 
+### How does the SEC compare to the other power conferences?  
 
-## Are power conf teams playing a different style of basketball than non-power conf teams? Speed, 
+I chose the South Eastern Conference because of their reputation for aggressive play and physicality. I want to see if this reputation is true, and if so, how much more aggressive they are than the other power conferences. I also spent my undergraduate years at the University of Tennessee, whose basketball program has been hailed as a defensive powerhouse. So, I have a personal interest in this conference.
+
+To find this, I will compare the SEC's average performance on the same statistics as part 1 to the other power conferences. I will be able to see the difference in performance between the SEC and the other power conferences, as well as its significance.
 
 ```{python}
+powerteams = cbb[cbb['POWERCONF'] == 'Yes'].copy()
+powerteams['sec'] = (powerteams['CONF'] == 'SEC').astype(int)
 
+stats = ['ADJOE', 'ADJDE', 'BARTHAG', 'WAB', 'EFG_O', 'EFG_D', 'TOR', 'TORD', 'ORB', 'DRB', 'FTR', 'FTRD', '2P_O', '2P_D', '3P_O', '3P_D', 'ADJ_T'] 
+#same as part 2
+
+rows = []
+for col in stats:
+    model = sm.OLS(powerteams[col], sm.add_constant(powerteams['sec'])).fit()
+    p = model.pvalues['sec']
+    rows.append({
+        "Statistic": col,
+        "SEC Mean": powerteams[powerteams['sec'] == 1][col].mean(),
+        "Other Power Mean":powerteams[powerteams['sec']==0][col].mean(),
+        "Difference": model.params['sec'],
+        "P-Value": "<0.001" if p < 0.001 else round(p, 3),
+        "Statistical Significance": "Yes" if p < 0.05 else "No"
+    })
+
+pd.DataFrame(rows).set_index("Statistic").round(2).sort_values(by="Difference", ascending=False)
 ```
 
+```{python}
+sectable = pd.DataFrame(rows).set_index("Statistic").round(2).sort_values(by="Difference", ascending=False)
+
+sns.barplot(x=sectable['Difference'], y=sectable.index, color = '#FF8200')
+plt.xlabel('Difference (SEC from Other Power Conferences)')
+plt.title('How does the SEC compare to the other power conferences?')
+plt.show()
+```
+
+- Power Rating: SEC vs. Other power conferences' power ratings are nearly identical, with the SEC being only 0.01 points lower on average. This is not statistically significant (p = 0.527).
+- Rebounding: SEC teams rebound on both offense and defense better than other power conference teams (Offense +1.62, Defense +1.47). Both rebounding variables are statistically significant (p < 0.001).
+- Free throw rate allowed and free throw rate: SEC teams have a higher average in both of these categories (FTRD +3.35, FTR +2.94), both are statistically significant (p < 0.001). This means that SEC teams are fouling more and getting to the free throw line more than other power conference teams. 
+- Turnovers committed and forced turnovers: SEC teams have a higher average in both of these categories (TORD +0.81, TOR +0.75), both are statistically significant (p < 0.001). This means that SEC teams are turning the ball over more and forcing more turnovers than other power conference teams.
+- Efficiencies: SEC teams are slightly better on defense (-0.09), but slightly worse on offense (-0.57). Neither of these are statistically significant (p = 0.816, p = 0.303).
+- Tempo: SEC teams play at a slightly faster pace than other power conference teams (+0.66 average possessions per 40 minutes). This is statistically significant (p = 0.009).
+- Field goal shooting: SEC teams shoot slightly worse than other power conference teams on 2 point shots (-0.29, p = 0.275), 3 point shots (-1.11). Only 3 point shooting is statistically significant (p < 0.001).
+- Defensive field goal shooting: Opponents shoot slightly worse against the SEC (3 pointers -0.69, p < 0.001, effective field goal shooting -0.52, p = 0.016). 
+
+From looking at the data, I can see that the SEC's reputation for a more aggressive playstyle than other power conference teams is justified. They are fouling and turning the ball over more, but in turn they are getting to the free throw line more. They are also rebounding better than other power conference teams, which creates opportunities.
 
 ## Discussion
 
-here I will discuss the results of my analysis in the context of the research question and the existing literature. I will also address any limitations of the study and suggest directions for future research.
+Power conference teams do perform better on average. 
+
+They scored 9 more points of offensive efficiency, allowed 8 fewer points of defensive efficiency, a power rating of .79 versus 0.43, and averaged 4 more wins than non-power conference teams. Though, this is a reflection of the fact that they are better teams, not that they are in a power conference. 2025 Duke has the highest offensive efficiency in the dataset, but 2018 Villanova, a non-power conference team, won the national championship with the 3rd highest offensive efficiency overall, and the highest for a non-power conference team. 
+
+After looking at teams within the same seed, the gap in average rounds won between power and non-power conference teams shrinks. Once offensive and defensive efficiency are accounted for, power conference status plummets from 0.87 rounds to approximately 0.01.
+
+There are numerous strong non-power conference teams, like Villanova, UConn, and Gonzaga. They have some of the most efficient offenses in this dataset, and half of the national championships in this dataset were won by non-power conference teams. They're not a traditional power conference team, but they are either "blue bloods" or have historically strong basketball programs.
+
+The SEC's reputation for aggressive, hard basketball is relatively true. On average, SEC teams shoot more free throws, commit more fouls, rebound more, and play faster. But, they do not have a better power rating, and are not more efficient offensively or defensively than other power conference teams. They are more aggressive, but not necessarily better.
+
+There are several limitations to this analysis. The results are a product of association, not causation. My Power 4 definition leaves out the Big East Conference, and counts the Pac-12 through 2024. The 2020 season was excluded because of Covid-19, but 2021 was kept though it was a delayed start season because it had a postseason.
