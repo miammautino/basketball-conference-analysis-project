@@ -83,7 +83,7 @@ rounds won within seed groups, and fit a regression of rounds won on
 offensive and defensive efficiency and power conference status.
 
 ``` python
-cbb['POSTSEASON'] = cbb['POSTSEASON'].fillna("Missed")
+cbb['POSTSEASON'] = cbb['POSTSEASON'].astype('object').fillna("Missed")
 cbb['SEED'] = cbb['SEED'].fillna("Missed")
 
 cbb['CONF'] = cbb['CONF'].replace({"ind": "Ind", "Ind": "Ind"})
@@ -91,7 +91,7 @@ cbb['CONF'] = cbb['CONF'].replace({"ind": "Ind", "Ind": "Ind"})
 cbb = cbb[cbb["W"] <= cbb["G"]]
 ```
 
-    C:\Users\miamm\AppData\Local\Temp\ipykernel_5164\3825200401.py:2: Pandas4Warning: 'str' is not supported as a fill value for float64 dtype. In a future version, calling fillna with an incompatible value will raise. Explicitly cast to a common dtype before filling.
+    C:\Users\miamm\AppData\Local\Temp\ipykernel_35340\1294163435.py:2: Pandas4Warning: 'str' is not supported as a fill value for float64 dtype. In a future version, calling fillna with an incompatible value will raise. Explicitly cast to a common dtype before filling.
       cbb['SEED'] = cbb['SEED'].fillna("Missed")
 
 ``` python
