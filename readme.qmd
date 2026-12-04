@@ -80,8 +80,6 @@ print(cbb["POWERCONF"].value_counts())
 
 ## Results
 
-Here I will present the results of my analysis, including any relevant tables, figures, and statistical tests. I will also provide a summary of the key findings and their implications for the research question.
-
 ### Do Power Conference teams actually perform better, and by how much? Who?
 
 Here I will look at the ADJOE (adjusted offensive efficiency), ADJDE (adjusted defensive efficiency), BARTHAG (power rating), W (wins), EFG_O (effective field goal percentage shot), 3P_O (3 point percentage shot), 2P_O (2 point percentage shot), and ORB (offensive rebound rate) to compare the averages of these values for power conference teams to non-power conference teams.
