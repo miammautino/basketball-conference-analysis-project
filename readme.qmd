@@ -49,7 +49,7 @@ Being that I am interested in the relationship between a team's Power Conference
 To compare groups, I ran a regression of each statistic (power conference or not, and SEC or not). The coefficient is the difference in group averages, and its p-value tests whether that difference is zero, which is equivalent to a two-sample t-test. I treated p < 0.05 as statistically significant. For tournament results, I calculated correlations between team statistics and rounds won, compared average rounds won within seed groups, and fit a regression of rounds won on offensive and defensive efficiency and power conference status. 
 
 ```{python}
-cbb['POSTSEASON'] = cbb['POSTSEASON'].fillna("Missed")
+cbb['POSTSEASON'] = cbb['POSTSEASON'].astype('object').fillna("Missed")
 cbb['SEED'] = cbb['SEED'].fillna("Missed")
 
 cbb['CONF'] = cbb['CONF'].replace({"ind": "Ind", "Ind": "Ind"})
